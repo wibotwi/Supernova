@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Local custom release builds install beside the official app
+     (applicationIdSuffix), so the names the system shows say which is which:
+     drawers, the default-home chooser, recents, and the accessibility and
+     notification-access lists. In-app text keeps app_name. -->
+<resources>
+    <string name="app_label" translatable="false">Super Launcher Custom</string>
+    <string name="settings_launcher_label">Custom Settings</string>
+    <string name="action_shortcut_label">Super Launcher Custom action</string>
+</resources>
