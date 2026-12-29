@@ -656,11 +656,57 @@ class DrawerController(
     // row jumped under the window and back as it went (#619).
     private var searchOver = false
     private var searchLeaving = false
+    // The sheet was faded out under the search overlay so a translucent
+    // search plate never shows drawer icons, tabs or scrollbar through it.
+    private var sheetCovered = false
+    private var sheetCoverImportance: Int? = null
+    private var searchCoverAnimator: android.animation.ValueAnimator? = null
 
     fun coverWithSearch(covered: Boolean) {
         if (covered == searchOver) return
         searchOver = covered
         searchLeaving = !covered
+        if (covered) {
+            if (!isOpenForCover()) return
+            sheetCovered = true
+            if (sheetCoverImportance == null) {
+                sheetCoverImportance = binding.drawerSheet.importantForAccessibility
+                binding.drawerSheet.importantForAccessibility =
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            }
+            animateSheetCover(0f, SEARCH_HOLD_MS)
+        } else if (sheetCovered) {
+            val restore = isOpenForCover()
+            clearSearchCover()
+            if (restore) animateSheetCover(1f, SEARCH_UNCOVER_MS)
+        }
+    }
+
+    private fun isOpenForCover(): Boolean = isVisible && windowTitle != null && !isClosing
+
+    private fun clearSearchCover() {
+        searchCoverAnimator?.cancel()
+        searchCoverAnimator = null
+        sheetCovered = false
+        sheetCoverImportance?.let { binding.drawerSheet.importantForAccessibility = it }
+        sheetCoverImportance = null
+    }
+
+    private fun animateSheetCover(target: Float, baseMs: Long) {
+        searchCoverAnimator?.cancel()
+        searchCoverAnimator = null
+        val sheet = binding.drawerSheet
+        val duration = Animations.duration(viewModel.state.value.prefs, baseMs)
+        if (sheet.alpha == target || duration == 0L) {
+            sheet.alpha = target
+            return
+        }
+        searchCoverAnimator = android.animation.ValueAnimator.ofFloat(sheet.alpha, target).apply {
+            this.duration = duration
+            interpolator = Motion.OUT
+            addUpdateListener { sheet.alpha = it.animatedValue as Float }
+            start()
+        }
     }
 
     private fun attachPullToSearch() {
@@ -1584,6 +1630,7 @@ class DrawerController(
         isClosing = false
         prepareContent(prefs)
         val sheet = binding.drawerSheet
+        clearSearchCover()
         sheet.animate().cancel()
         progressAnimator?.cancel()
         ensureParkedExpanded()
@@ -1866,6 +1913,7 @@ class DrawerController(
     // as the finger pull, under the animation speed pref.
     private fun slideIn(prefs: LauncherPrefs, forSearch: Boolean) {
         val sheet = binding.drawerSheet
+        clearSearchCover()
         sheet.animate().cancel()
         ensureParkedExpanded()
         sheet.alpha = 1f
@@ -1886,6 +1934,7 @@ class DrawerController(
 
     // settle: the close is a let-go pull's, which comes to rest its own way.
     private fun slideOut(prefs: LauncherPrefs, instant: Boolean = false, settle: SwipeSettle? = null) {
+        clearSearchCover()
         binding.drawerSheet.animate().cancel()
         isClosing = !instant
         openStateChanged(false)
@@ -1943,6 +1992,7 @@ class DrawerController(
     // and leaves the screen by going GONE.
     private fun parkSheet() {
         finishSwipeKeyboard(open = false)
+        clearSearchCover()
         val sheet = binding.drawerSheet
         sheet.animate().cancel()
         progressAnimator?.cancel()
@@ -1990,6 +2040,7 @@ class DrawerController(
     }
 
     private fun revealInPlace(prefs: LauncherPrefs) {
+        clearSearchCover()
         val sheet = binding.drawerSheet
         sheet.animate().cancel()
         ensureParkedExpanded()
@@ -2022,6 +2073,7 @@ class DrawerController(
     }
 
     private fun dismissInPlace(prefs: LauncherPrefs, instant: Boolean = false) {
+        clearSearchCover()
         val sheet = binding.drawerSheet
         sheet.animate().cancel()
         val finish = Runnable {
@@ -3692,8 +3744,9 @@ class DrawerController(
         const val TRANSITION_MS = DrawerOpenCurve.IN_PLACE_MS
         const val SLIDE_MS = DrawerOpenCurve.SLIDE_MS
         const val FALLBACK_CORNER_DP = 32f
-        // The search window's plate opens in 160 ms; the desktop goes with it.
+        // The search window's plate opens in 160 ms and closes in 140 ms.
         const val SEARCH_HOLD_MS = 160L
+        const val SEARCH_UNCOVER_MS = 140L
         const val ZOOM_FROM = DrawerOpenCurve.ZOOM_FROM
         const val PULL_TO_SEARCH_DP = 56f
         const val VELOCITY_UNITS_MS = 1000
