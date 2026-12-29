@@ -132,6 +132,9 @@ class SearchController(
 
     var onContactAction: (Intent) -> Unit = {}
 
+    // Search provider chip launch (supports package-targeted app stores).
+    var onOpenTarget: ((SearchTarget, String) -> Boolean)? = null
+
     private var overlay: ViewSearchOverlayBinding? = null
     private var overlaySurface: Surface? = null
     private var drawerSurface: Surface? = null
@@ -489,7 +492,10 @@ class SearchController(
             com.supernova.launcher.search.CardSearchProvider { viewModel.feedCards() },
             WebSearchProvider(
                 provider = { com.supernova.launcher.search.WebEngine.of(viewModel.state.value.prefs) },
-                chips = { SearchTarget.configured(viewModel.state.value.prefs) }
+                chips = {
+                    val prefs = viewModel.state.value.prefs
+                    SearchTarget.configured(prefs, SearchMarks.storesFor(context, prefs))
+                }
             )
         )
         val async = listOf(
@@ -656,7 +662,9 @@ class SearchController(
             surface.dismiss()
         },
         onChip = { chip, query ->
-            if (onOpenUri(chip.url(query), chip.fallbackUrl(query))) surface.dismiss()
+            val opened = onOpenTarget?.invoke(chip, query)
+                ?: onOpenUri(chip.url(query), chip.fallbackUrl(query))
+            if (opened) surface.dismiss()
         },
         onWeb = { web ->
             if (onOpenUri(web.provider.searchUrl(web.query), null)) surface.dismiss()

@@ -15,7 +15,13 @@ object AppStores {
 
     class Store(val packageName: String, val label: CharSequence, val launch: Intent)
 
-    private const val PLAY_STORE = "com.android.vending"
+    class SearchableStore(val packageName: String, val label: CharSequence, val template: String)
+
+    const val PLAY_STORE = "com.android.vending"
+    private const val MARKET_SEARCH_PROBE = "market://search?q=a"
+    private const val SAMSUNG_SEARCH_PROBE = "samsungapps://SearchResult/a"
+    private const val MARKET_SEARCH_TEMPLATE = "market://search?q=%s"
+    private const val SAMSUNG_SEARCH_TEMPLATE = "samsungapps://SearchResult/%s"
 
     fun installed(context: Context): List<Store> {
         val pm = context.packageManager
@@ -29,6 +35,31 @@ object AppStores {
             Store(pkg, label, launch)
         }.sortedWith(
             compareBy<Store> { it.packageName != PLAY_STORE }
+                .thenBy(java.text.Collator.getInstance()) { it.label.toString() }
+        )
+    }
+
+    // Installed stores that handle app search queries (Play Store, F-Droid,
+    // Galaxy Store, Aurora, etc.), Play Store first then alphabetically.
+    fun searchable(context: Context): List<SearchableStore> {
+        val pm = context.packageManager
+        val byPackage = LinkedHashMap<String, String>()
+        for ((probeUri, template) in listOf(
+            MARKET_SEARCH_PROBE to MARKET_SEARCH_TEMPLATE,
+            SAMSUNG_SEARCH_PROBE to SAMSUNG_SEARCH_TEMPLATE
+        )) {
+            val probe = Intent(Intent.ACTION_VIEW, probeUri.toUri())
+            pm.queryIntentActivities(probe, PackageManager.MATCH_DEFAULT_ONLY)
+                .map { it.activityInfo.packageName }
+                .distinct()
+                .forEach { pkg -> byPackage.putIfAbsent(pkg, template) }
+        }
+        return byPackage.entries.mapNotNull { (pkg, template) ->
+            if (pm.getLaunchIntentForPackage(pkg) == null) return@mapNotNull null
+            val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)) }.getOrNull() ?: pkg
+            SearchableStore(pkg, label, template)
+        }.sortedWith(
+            compareBy<SearchableStore> { it.packageName != PLAY_STORE }
                 .thenBy(java.text.Collator.getInstance()) { it.label.toString() }
         )
     }
