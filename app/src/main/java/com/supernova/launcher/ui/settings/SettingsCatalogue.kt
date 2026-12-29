@@ -1166,7 +1166,10 @@ object SettingsCatalogue {
                 SettingItem.Row(
                     R.string.search_chips,
                     subtitle = {
-                        val chips = com.supernova.launcher.search.SearchTarget.configured(it)
+                        val chips = com.supernova.launcher.search.SearchTarget.configured(
+                            it,
+                            com.supernova.launcher.ui.SearchMarks.storesFor(context, it)
+                        )
                         if (chips.isEmpty()) {
                             context.getString(R.string.option_none)
                         } else {

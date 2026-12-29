@@ -33,6 +33,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.net.toUri
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.children
@@ -1905,7 +1906,7 @@ class LauncherActivity :
                 if (openUri(engine.searchUrl(query))) hideDrawer()
             },
             onChipSearch = { chip, query ->
-                if (openUri(chip.url(query), chip.fallbackUrl(query))) hideDrawer()
+                if (openUri(chip.url(query), chip.fallbackUrl(query), chip.targetPackage)) hideDrawer()
             },
             // Deferred: `search` is initialized right after the drawer, and
             // this only runs on a user tap.
@@ -2041,6 +2042,7 @@ class LauncherActivity :
         search.appActions = { drawerAppActions(it) }
         search.onContactLongPress = ::longPressContact
         search.onContactAction = { launchIntent(it, null) }
+        search.onOpenTarget = { chip, query -> openUri(chip.url(query), chip.fallbackUrl(query), chip.targetPackage) }
         // The drawer search is the search window: the drawer's field feeds
         // the same results (top hit, bold tiles, "Search with") and completes
         // inline. An app or shortcut launched from there behaves like any
@@ -2236,10 +2238,15 @@ class LauncherActivity :
     // handler (no <queries> entry): a refusal tries the fallback page, and
     // with nothing to open either the user is told. False then, so the search
     // that asked stays open on its query.
-    private fun openUri(uri: String, fallback: String? = null): Boolean {
-        fun open(target: String) =
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(target))) }.isSuccess
-        val opened = open(uri) || (fallback != null && open(fallback))
+    private fun openUri(uri: String, fallback: String? = null, targetPackage: String? = null): Boolean {
+        fun open(target: String, pkg: String? = null) = runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, target.toUri())
+            if (pkg != null) intent.setPackage(pkg)
+            startActivity(intent)
+        }.isSuccess
+        val opened = (targetPackage != null && open(uri, targetPackage)) ||
+            open(uri) ||
+            (fallback != null && open(fallback))
         if (!opened) Toast.makeText(this, R.string.launch_failed, Toast.LENGTH_SHORT).show()
         return opened
     }
