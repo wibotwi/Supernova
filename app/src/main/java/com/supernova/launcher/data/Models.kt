@@ -524,6 +524,8 @@ data class LauncherPrefs(
     val searchChips: String = "",
     // User-defined targets, including unchecked ones, as a JSON list.
     val customSearchChips: String = "",
+    // Enabled installed app-store search targets (package names, comma-separated).
+    val searchStoreChips: String = "",
     // Pressing home while already on the default page opens search. Kept for
     // compat: homeButtonAction supersedes it ("" derives from this flag).
     val homeSearch: Boolean = false,
