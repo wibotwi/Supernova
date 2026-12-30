@@ -41,7 +41,8 @@ data class StoreSearchChip(
     val label: String,
     val template: String = MARKET_SEARCH_TEMPLATE
 ) : SearchTarget {
-    override val targetPackage: String get() = packageName
+    override val targetPackage: String?
+        get() = packageName.takeUnless { template.startsWith(HTTPS_SCHEME) }
 
     override fun url(query: String): String {
         val encoded = encodeQuery(query)
@@ -50,6 +51,7 @@ data class StoreSearchChip(
     }
 
     companion object {
+        private const val HTTPS_SCHEME = "https://"
         private const val MARKET_SCHEME = "market:"
         const val MARKET_SEARCH_TEMPLATE = "market://search?q=%s"
 
