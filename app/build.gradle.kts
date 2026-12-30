@@ -64,6 +64,9 @@ android {
         }
         release {
             applicationIdSuffix = ".custom"
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -124,6 +127,8 @@ android {
         // before its translations (TRANSLATING.md). What breaks a translation
         // (one whose English is gone, a wrong placeholder) still fails.
         disable += "MissingTranslation"
+        // Intentional ARM-only release builds on this fork.
+        disable += "ChromeOsAbiSupport"
     }
 
     compileOptions {
@@ -153,6 +158,14 @@ androidComponents {
         variant.sources.assets?.addStaticSourceDirectory(
             rootProject.file("fastlane/metadata/android/en-US/changelogs").path
         )
+    }
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            providers.gradleProperty("forkVersionCode").orNull?.toIntOrNull()
+                ?.let { output.versionCode.set(it) }
+            providers.gradleProperty("forkVersionName").orNull
+                ?.let { output.versionName.set(it) }
+        }
     }
 }
 
