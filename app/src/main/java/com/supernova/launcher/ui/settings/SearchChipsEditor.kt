@@ -17,13 +17,17 @@ import com.supernova.launcher.data.Pref
 import com.supernova.launcher.data.PrefWrite
 import com.supernova.launcher.search.CustomSearchChip
 import com.supernova.launcher.search.SearchChip
+import com.supernova.launcher.search.StoreSearchChip
+import com.supernova.launcher.ui.AppStores
 import com.supernova.launcher.ui.DialogField
 import com.supernova.launcher.ui.FadingCheckBox
 import com.supernova.launcher.ui.dp
 
-// Keep both lists local until Save so Cancel also undoes additions, edits and removals.
+// Keep all lists local until Save so Cancel also undoes additions, edits and removals.
 internal class SearchChipsEditor(private val context: Context, prefs: LauncherPrefs) {
     private val selected = SearchChip.decode(prefs.searchChips).toMutableSet()
+    private val extraStores = AppStores.searchable(context).filter { it.packageName != AppStores.PLAY_STORE }
+    private val selectedStores = StoreSearchChip.decode(prefs.searchStoreChips).toMutableSet()
     private val custom = CustomSearchChip.decode(prefs.customSearchChips).toMutableList()
     private val rows = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -42,6 +46,10 @@ internal class SearchChipsEditor(private val context: Context, prefs: LauncherPr
                 save(
                     listOf(
                         PrefWrite(Pref.searchChips, SearchChip.encode(SearchChip.entries.filter { it in selected })),
+                        PrefWrite(
+                            Pref.searchStoreChips,
+                            StoreSearchChip.encode(extraStores.map { it.packageName }.filter { it in selectedStores })
+                        ),
                         PrefWrite(Pref.customSearchChips, CustomSearchChip.encode(custom))
                     )
                 )
@@ -56,6 +64,13 @@ internal class SearchChipsEditor(private val context: Context, prefs: LauncherPr
             rows.addView(checkBox(context.getString(EnumLabels.of(chip)), chip in selected) { checked ->
                 if (checked) selected.add(chip) else selected.remove(chip)
             })
+            if (chip == SearchChip.PLAY_STORE) {
+                extraStores.forEach { store ->
+                    rows.addView(checkBox(store.label.toString(), store.packageName in selectedStores) { checked ->
+                        if (checked) selectedStores.add(store.packageName) else selectedStores.remove(store.packageName)
+                    })
+                }
+            }
         }
         custom.forEachIndexed { index, chip ->
             val row = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
