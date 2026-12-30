@@ -102,14 +102,17 @@ internal object DrawerTabActions {
 
     private fun showOverflow(anchor: View, prefs: LauncherPrefs, onSearch: () -> Unit) {
         val context = anchor.context
+        val pinned = DrawerTabAction.decode(prefs.drawerTabActions)
         val items = buildList {
-            add(
-                ChoiceMenu.Action(
-                    context.getString(R.string.drawer_tab_action_search),
-                    MenuIcon.Glyph(R.drawable.ic_search)
-                ) { onSearch() }
-            )
-            if (AppStores.installed(context).isNotEmpty()) {
+            if (DrawerTabAction.SEARCH !in pinned) {
+                add(
+                    ChoiceMenu.Action(
+                        context.getString(R.string.drawer_tab_action_search),
+                        MenuIcon.Glyph(R.drawable.ic_search)
+                    ) { onSearch() }
+                )
+            }
+            if (DrawerTabAction.STORE !in pinned && AppStores.installed(context).isNotEmpty()) {
                 add(
                     ChoiceMenu.Action(
                         context.getString(R.string.drawer_tab_action_store),
@@ -119,20 +122,9 @@ internal object DrawerTabActions {
             }
             add(
                 ChoiceMenu.Action(
-                    context.getString(R.string.settings_launcher_label),
+                    context.getString(R.string.settings),
                     MenuIcon.Glyph(R.drawable.ic_menu_settings)
                 ) { context.startActivity(Intent(context, SettingsActivity::class.java)) }
-            )
-            add(
-                ChoiceMenu.Action(
-                    context.getString(R.string.drawer_tab_bar_settings),
-                    MenuIcon.Glyph(R.drawable.ic_tab_settings)
-                ) {
-                    context.startActivity(
-                        Intent(context, SettingsActivity::class.java)
-                            .putExtra(SettingsActivity.EXTRA_SECTION_TITLE_RES, R.string.drawer_tab_bar_page)
-                    )
-                }
             )
         }
         ChoiceMenu.showActions(anchor, prefs, items)
