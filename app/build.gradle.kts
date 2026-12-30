@@ -64,6 +64,9 @@ android {
         }
         release {
             applicationIdSuffix = ".custom"
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -153,6 +156,14 @@ androidComponents {
         variant.sources.assets?.addStaticSourceDirectory(
             rootProject.file("fastlane/metadata/android/en-US/changelogs").path
         )
+    }
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            providers.gradleProperty("forkVersionCode").orNull?.toIntOrNull()
+                ?.let { output.versionCode.set(it) }
+            providers.gradleProperty("forkVersionName").orNull
+                ?.let { output.versionName.set(it) }
+        }
     }
 }
 

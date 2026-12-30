@@ -1,0 +1,140 @@
+name: Release Custom APK
+
+on:
+  push:
+    tags:
+      - 'v*.custom.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Install Android SDK platform 37
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0"
+
+      - name: Compute fork version metadata
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          UPSTREAM_CODE=$(grep -E '^\s*versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
+          BUILD_NUM=$(echo "$TAG" | sed -nE 's/.*\.custom\.([0-9]+)$/\1/p')
+          if [[ -z "$UPSTREAM_CODE" || -z "$BUILD_NUM" ]]; then
+            echo "Could not parse UPSTREAM_CODE='$UPSTREAM_CODE' or BUILD_NUM='$BUILD_NUM' from tag '$TAG'"
+            exit 1
+          fi
+          FORK_CODE=$(( UPSTREAM_CODE * 1000 + BUILD_NUM ))
+          if [[ "$TAG" == *"+"* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "upstream_code=$UPSTREAM_CODE" >> "$GITHUB_OUTPUT"
+          echo "fork_code=$FORK_CODE" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "Tag: $TAG | versionCode: $FORK_CODE (upstream $UPSTREAM_CODE) | prerelease: $IS_PRERELEASE"
+
+      - name: Decode signing keystore
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_KEYSTORE_PASS: ${{ secrets.SIGNING_KEYSTORE_PASS }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASS: ${{ secrets.SIGNING_KEY_PASS }}
+        run: |
+          if [[ -z "$SIGNING_KEYSTORE_B64" || -z "$SIGNING_KEYSTORE_PASS" || -z "$SIGNING_KEY_ALIAS" || -z "$SIGNING_KEY_PASS" ]]; then
+            echo "Missing one or more SIGNING_* repository secrets"
+            exit 1
+          fi
+          mkdir -p local
+          printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > local/custom-release.jks
+          cat > local/keystore.properties <<EOF
+          storeFile=local/custom-release.jks
+          storePassword=${SIGNING_KEYSTORE_PASS}
+          keyAlias=${SIGNING_KEY_ALIAS}
+          keyPassword=${SIGNING_KEY_PASS}
+          EOF
+
+      - name: Build signed offline ARM release APK
+        run: |
+          ./gradlew :app:assembleOfflineRelease --no-daemon \
+            -PforkVersionCode="${{ steps.meta.outputs.fork_code }}" \
+            -PforkVersionName="${{ steps.meta.outputs.tag }}"
+
+      - name: Verify APK signature, badging, and ABIs
+        id: verify
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          SRC=$(ls app/build/outputs/apk/offline/release/*.apk | head -n1)
+          OUT="SuperLauncher-Custom-${TAG}-arm-offline.apk"
+          cp "$SRC" "$OUT"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          SIGNER_INFO=$("$BT/apksigner" verify --print-certs "$OUT")
+          echo "$SIGNER_INFO"
+          SIGNER_SHA=$(echo "$SIGNER_INFO" | grep 'SHA-256 digest:' | head -n1 | awk '{print $NF}')
+          BADGING=$("$BT/aapt2" dump badging "$OUT" | head -n3)
+          echo "$BADGING"
+          echo "Packaged native libs:"
+          unzip -l "$OUT" | grep 'lib/' || true
+          if unzip -l "$OUT" | grep -E 'lib/(x86|x86_64)/'; then
+            echo "Unexpected x86/x86_64 native library found in ARM-only APK"
+            exit 1
+          fi
+          sha256sum "$OUT" > "${OUT}.sha256"
+          APK_SHA=$(awk '{print $1}' "${OUT}.sha256")
+          echo "apk=$OUT" >> "$GITHUB_OUTPUT"
+          echo "sha_file=${OUT}.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_sha=$APK_SHA" >> "$GITHUB_OUTPUT"
+          echo "signer_sha=$SIGNER_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          FORK_CODE="${{ steps.meta.outputs.fork_code }}"
+          APK="${{ steps.verify.outputs.apk }}"
+          SHA_FILE="${{ steps.verify.outputs.sha_file }}"
+          APK_SHA="${{ steps.verify.outputs.apk_sha }}"
+          SIGNER_SHA="${{ steps.verify.outputs.signer_sha }}"
+          PRERELEASE_FLAG=""
+          if [[ "${{ steps.meta.outputs.is_prerelease }}" == "true" ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          FEATURES=$(git log --merges -n 20 --pretty='- %s' | grep -E 'Merge pr/' | sed -E 's/ into (local\/)?combined//' | awk '!seen[$0]++' || true)
+          NOTES_FILE="release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          Unofficial community fork build of [tanujnotes/Supernova](https://github.com/tanujnotes/Supernova) (installed side-by-side as **Super Launcher Custom**, \`com.supernova.launcher.custom\`).
+
+          - **Version:** \`${TAG}\` (\`versionCode ${FORK_CODE}\`)
+          - **Variant:** Offline, ARM (\`arm64-v8a\`, \`armeabi-v7a\`)
+          - **Commit:** \`${GITHUB_SHA::8}\`
+          - **APK SHA-256:** \`${APK_SHA}\`
+          - **Signer SHA-256:** \`${SIGNER_SHA}\`
+
+          ### Included custom branches
+          ${FEATURES:-"- Custom fork build"}
+          EOF
+          gh release create "$TAG" "$APK" "$SHA_FILE" \
+            --title "Super Launcher Custom ${TAG}" \
+            --notes-file "$NOTES_FILE" \
+            $PRERELEASE_FLAG
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -rf local/custom-release.jks local/keystore.properties release-notes.md
