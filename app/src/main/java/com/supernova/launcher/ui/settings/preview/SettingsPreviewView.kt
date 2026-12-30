@@ -1413,8 +1413,10 @@ class SettingsPreviewView @JvmOverloads constructor(
     ): View? {
         val groups = viewModel.drawerTabGroups()
         val work = prefs.drawerWorkTab && viewModel.hasWorkApps()
+        val actions = com.supernova.launcher.ui.DrawerTabAction.decode(prefs.drawerTabActions)
         val off = prefs.drawerTabBar == com.supernova.launcher.ui.DrawerTabBar.NONE
-        if (off || (groups.isEmpty() && !work)) return null
+        val hasContent = groups.isNotEmpty() || work || actions.isNotEmpty()
+        if (off || !hasContent) return null
         val tabs = android.view.LayoutInflater.from(context)
             .inflate(R.layout.preview_drawer_tabs, this, false) as com.google.android.material.tabs.TabLayout
         styleTabs(tabs, prefs, resolved)
@@ -1440,7 +1442,7 @@ class SettingsPreviewView @JvmOverloads constructor(
         }
         val selected = entries.indexOfFirst { it.first != null && it.first == prefs.drawerDefaultTab }.coerceAtLeast(0)
         tabs.getTabAt(selected)?.select()
-        return tabs
+        return com.supernova.launcher.ui.DrawerTabActions.previewRow(context, tabs, prefs, resolved.text)
     }
 
     // The bar's colours, alignment and selected-tab mark, as

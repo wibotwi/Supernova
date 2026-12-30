@@ -553,6 +553,13 @@
     <string name="tab_content_icon">Icon</string>
     <string name="tab_content_both">Label and icon</string>
     <string name="drawer_tab_align">Tab alignment</string>
+    <string name="drawer_tab_bar_page">Tab bar</string>
+    <string name="drawer_tab_bar_settings">Tab bar settings</string>
+    <string name="drawer_tab_actions_header">Action icons</string>
+    <string name="drawer_tab_action_search">Search</string>
+    <string name="drawer_tab_action_store">App store</string>
+    <string name="drawer_tab_action_menu">Menu</string>
+    <string name="drawer_tab_action_menu_summary">Search, app store and settings</string>
     <string name="tab_align_start">Left</string>
     <string name="tab_align_center">Center</string>
     <string name="group_keep_in_main">Keep apps in main app tab</string>
