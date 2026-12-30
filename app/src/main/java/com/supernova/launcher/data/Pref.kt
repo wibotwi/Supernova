@@ -304,6 +304,10 @@ object Pref {
     val showScrims = bool("show_scrims")
     val wallpaperZoom = bool("wallpaper_zoom")
     val autoAddApps = bool("auto_add_apps")
+    val newAppsToFolder = bool("new_apps_to_folder")
+    val newAppsFolder = text("new_apps_folder")
+    val drawerNewAppsToFolder = bool("drawer_new_apps_to_folder")
+    val drawerNewAppsFolder = text("drawer_new_apps_folder")
     val labelFont = choice("label_font", LabelFont.entries)
     val labelSingleLine = bool("label_single_line")
     val labelEvenRows = bool("label_even_rows")
@@ -392,8 +396,14 @@ object Pref {
 @OptIn(ExperimentalSerializationApi::class)
 object PrefStoreFormat {
 
-    fun read(values: Preferences): LauncherPrefs =
-        LauncherPrefs.serializer().deserialize(Reader(values))
+    fun read(values: Preferences): LauncherPrefs {
+        val prefs = LauncherPrefs.serializer().deserialize(Reader(values))
+        return if (values[Pref.newAppsToFolder.key] == null && prefs.newAppsFolder.isNotEmpty()) {
+            prefs.copy(newAppsToFolder = true)
+        } else {
+            prefs
+        }
+    }
 
     fun write(target: MutablePreferences, prefs: LauncherPrefs) {
         LauncherPrefs.serializer().serialize(Writer(target), prefs)
