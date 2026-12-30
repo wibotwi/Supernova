@@ -1395,8 +1395,13 @@ class LauncherRepository(private val context: Context) {
             lock.withLock {
                 // Never over a layout this build couldn't read: an edit to the
                 // empty stand-in would replace it for good.
-                val current = decode(context.supernovaStore.data.first()[StoreKeys.model]) ?: return@withLock
-                val next = AppItemEdits.stampNew(current, LargeIcons.withSmallIconsOffDesktop(block(current)))
+                val values = context.supernovaStore.data.first()
+                val current = decode(values[StoreKeys.model]) ?: return@withLock
+                val keepFolder = values[Pref.newAppsFolder.key]
+                    ?.takeIf { values[Pref.newAppsToFolder.key] == true && it.isNotEmpty() }
+                val next = AutoAdd.keepingSingleFolder(keepFolder) {
+                    AppItemEdits.stampNew(current, LargeIcons.withSmallIconsOffDesktop(block(current)))
+                }
                 if (next == current) return@withLock
                 context.supernovaStore.edit { prefs ->
                     prefs[StoreKeys.model] = json.encodeToString(next)
@@ -1688,9 +1693,9 @@ class LauncherRepository(private val context: Context) {
                 ?: return current
             val members = current.items.filter { it.container == ContainerType.FOLDER && it.folderId == folder.id }
             if (members.size > 1) return current
-            // The auto "New Apps" folder starts with 1 app and stays a folder
-            // until emptied, disappearing cleanly once its last app leaves.
-            if (members.size == 1 && folder.id == AutoAdd.AUTO_HOME_FOLDER_ID) return current
+            // The auto "New Apps" folder and the user's chosen new-apps folder
+            // stay folders down to 1 app, disappearing cleanly once emptied.
+            if (members.size == 1 && AutoAdd.keepsSingleFolder(folder.id)) return current
             val last = members.singleOrNull()?.copy(
                 container = folder.container,
                 page = folder.page,

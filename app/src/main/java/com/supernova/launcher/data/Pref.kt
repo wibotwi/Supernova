@@ -395,8 +395,14 @@ object Pref {
 @OptIn(ExperimentalSerializationApi::class)
 object PrefStoreFormat {
 
-    fun read(values: Preferences): LauncherPrefs =
-        LauncherPrefs.serializer().deserialize(Reader(values))
+    fun read(values: Preferences): LauncherPrefs {
+        val prefs = LauncherPrefs.serializer().deserialize(Reader(values))
+        return if (values[Pref.newAppsToFolder.key] == null && prefs.newAppsFolder.isNotEmpty()) {
+            prefs.copy(newAppsToFolder = true)
+        } else {
+            prefs
+        }
+    }
 
     fun write(target: MutablePreferences, prefs: LauncherPrefs) {
         LauncherPrefs.serializer().serialize(Writer(target), prefs)

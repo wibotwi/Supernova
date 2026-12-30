@@ -102,6 +102,24 @@ class NewAppsFolderTest {
     }
 
     @Test
+    fun chosenUserFolderStaysWithOneItemAndDissolvesWhenEmpty() {
+        // Removing one of two from the chosen "try" folder keeps it intact while protected.
+        val downToOne = AutoAdd.keepingSingleFolder("try") {
+            ItemRemoval.removed(model, "c")
+        }
+        assertTrue(FolderPaths.isShown(downToOne.items, "try"))
+        assertEquals("try", downToOne.items.single { it.id == "b" }.folderId)
+
+        // Removing its last app dissolves it, and the next install falls back to auto New Apps.
+        val empty = AutoAdd.keepingSingleFolder("try") {
+            ItemRemoval.removed(downToOne, "b")
+        }
+        assertFalse(FolderPaths.isShown(empty.items, "try"))
+        val after = add(empty, toTry)
+        assertEquals(AutoAdd.AUTO_HOME_FOLDER_ID, after.added().folderId)
+    }
+
+    @Test
     fun placesIntoChosenUserFolderIncludingNestedFolder() {
         val after = add(model, toTry)
         assertEquals("try", after.added().folderId)
