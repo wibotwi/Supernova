@@ -1,8 +1,11 @@
 package com.supernova.launcher.ui
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.core.net.toUri
 import com.supernova.launcher.R
 import com.supernova.launcher.data.IconRenderer
 import com.supernova.launcher.data.IconShape
@@ -34,6 +37,9 @@ object SearchMarks {
             .filter { it.packageName != AppStores.PLAY_STORE && it.packageName in enabled }
             .map { StoreSearchChip(it.packageName, it.label.toString(), it.template) }
     }
+
+    fun targetsFor(context: Context, prefs: LauncherPrefs?): List<SearchTarget> =
+        SearchTarget.configured(prefs, storesFor(context, prefs))
 
     // False with every provider unticked: there is no "Search with" to show.
     fun hasProviders(prefs: LauncherPrefs?, context: Context? = null): Boolean {
@@ -133,4 +139,21 @@ internal class SearchMarksView(context: Context) : LinearLayout(context) {
             addView(FrequentAppsRowView(context).apply { bindProviders(row, alignment) })
         }
     }
+}
+
+internal fun openSearchTarget(context: Context, target: SearchTarget, query: String): Boolean {
+    val uri = target.url(query)
+    val fallback = target.fallbackUrl(query)
+    val targetPackage = target.targetPackage
+    fun launch(link: String, pkg: String? = null) = runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, link.toUri())
+        if (pkg != null) intent.setPackage(pkg)
+        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }.isSuccess
+    val opened = (targetPackage != null && launch(uri, targetPackage)) ||
+        launch(uri) ||
+        (fallback != null && launch(fallback))
+    if (!opened) Toast.makeText(context, R.string.launch_failed, Toast.LENGTH_SHORT).show()
+    return opened
 }
