@@ -126,11 +126,29 @@ class LauncherRepository(private val context: Context) {
         addNewWorkspaceItem(item, cols, rows, displace, mergeFolders, mergeTargetId)
     }
 
-    // A new install on the first free cell of the first page with one,
-    // checked and placed under the lock: every open screen's view model
-    // hears the same install, and only the first to get here adds it.
-    suspend fun autoAddApp(app: LaunchableApp, cols: Int, rows: Int) {
-        mutateFitted(cols, rows) { current -> AutoAdd.place(current, app, id(), cols, rows) }
+    // A new install in its folder (or auto-created New Apps folder), or on the
+    // first free cell of the first page with one, checked and placed under the
+    // lock: every open screen's view model hears the same install, and only the
+    // first to get here adds it.
+    suspend fun autoAddApp(
+        app: LaunchableApp,
+        prefs: LauncherPrefs,
+        knownApp: Boolean,
+        defaultFolderName: String = AutoAdd.DEFAULT_FOLDER_NAME
+    ) {
+        mutateFitted(prefs.gridCols, prefs.gridRows) { current ->
+            AutoAdd.added(current, AutoAdd.Install(app, id(), knownApp), prefs, defaultFolderName)
+        }
+    }
+
+    suspend fun addMissedInstall(
+        app: LaunchableApp,
+        prefs: LauncherPrefs,
+        defaultFolderName: String = AutoAdd.DEFAULT_FOLDER_NAME
+    ) {
+        mutateFitted(prefs.gridCols, prefs.gridRows) { current ->
+            AutoAdd.intoConfiguredFolder(current, app, id(), prefs, defaultFolderName)
+        }
     }
 
     suspend fun addShortcutToWorkspace(
@@ -1377,8 +1395,13 @@ class LauncherRepository(private val context: Context) {
             lock.withLock {
                 // Never over a layout this build couldn't read: an edit to the
                 // empty stand-in would replace it for good.
-                val current = decode(context.supernovaStore.data.first()[StoreKeys.model]) ?: return@withLock
-                val next = AppItemEdits.stampNew(current, LargeIcons.withSmallIconsOffDesktop(block(current)))
+                val values = context.supernovaStore.data.first()
+                val current = decode(values[StoreKeys.model]) ?: return@withLock
+                val keepFolder = values[Pref.newAppsFolder.key]
+                    ?.takeIf { values[Pref.newAppsToFolder.key] == true && it.isNotEmpty() }
+                val next = AutoAdd.keepingSingleFolder(keepFolder) {
+                    AppItemEdits.stampNew(current, LargeIcons.withSmallIconsOffDesktop(block(current)))
+                }
                 if (next == current) return@withLock
                 context.supernovaStore.edit { prefs ->
                     prefs[StoreKeys.model] = json.encodeToString(next)
@@ -1670,6 +1693,9 @@ class LauncherRepository(private val context: Context) {
                 ?: return current
             val members = current.items.filter { it.container == ContainerType.FOLDER && it.folderId == folder.id }
             if (members.size > 1) return current
+            // The auto "New Apps" folder and the user's chosen new-apps folder
+            // stay folders down to 1 app, disappearing cleanly once emptied.
+            if (members.size == 1 && AutoAdd.keepsSingleFolder(folder.id)) return current
             val last = members.singleOrNull()?.copy(
                 container = folder.container,
                 page = folder.page,
