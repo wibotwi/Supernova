@@ -31,7 +31,6 @@ import com.supernova.launcher.search.SearchOrchestrator
 import com.supernova.launcher.search.SearchResult
 import com.supernova.launcher.search.ShortcutSearchProvider
 import com.supernova.launcher.search.WebProvider
-import com.supernova.launcher.search.SearchTarget
 import com.supernova.launcher.search.WebSearchProvider
 import com.supernova.launcher.search.prefixEnd
 import com.supernova.launcher.search.viewIntent
@@ -489,7 +488,7 @@ class SearchController(
             com.supernova.launcher.search.CardSearchProvider { viewModel.feedCards() },
             WebSearchProvider(
                 provider = { com.supernova.launcher.search.WebEngine.of(viewModel.state.value.prefs) },
-                chips = { SearchTarget.configured(viewModel.state.value.prefs) }
+                chips = { SearchMarks.targetsFor(context, viewModel.state.value.prefs) }
             )
         )
         val async = listOf(
@@ -656,7 +655,7 @@ class SearchController(
             surface.dismiss()
         },
         onChip = { chip, query ->
-            if (onOpenUri(chip.url(query), chip.fallbackUrl(query))) surface.dismiss()
+            if (openSearchTarget(binding.root.context, chip, query)) surface.dismiss()
         },
         onWeb = { web ->
             if (onOpenUri(web.provider.searchUrl(web.query), null)) surface.dismiss()

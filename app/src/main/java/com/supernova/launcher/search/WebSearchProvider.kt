@@ -109,6 +109,9 @@ enum class SearchChip : SearchTarget {
             GOOGLE -> "com.google.android.googlequicksearchbox"
         }
 
+    override val targetPackage: String?
+        get() = if (this == PLAY_STORE) iconPackage else null
+
     override fun url(query: String): String = when (this) {
         PLAY_STORE -> "market://search?q=${encodeQuery(query)}"
         MAPS -> "geo:0,0?q=${encodeQuery(query)}"
