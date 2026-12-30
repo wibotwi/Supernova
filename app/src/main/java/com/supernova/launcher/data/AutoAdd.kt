@@ -9,6 +9,21 @@ object AutoAdd {
     const val AUTO_HOME_FOLDER_ID = "auto_new_apps"
     const val DEFAULT_FOLDER_NAME = "New Apps"
 
+    private val singleItemFolderIds = ThreadLocal<String?>()
+
+    internal fun <T> keepingSingleFolder(folderId: String?, block: () -> T): T {
+        val previous = singleItemFolderIds.get()
+        singleItemFolderIds.set(folderId?.takeIf { it.isNotEmpty() })
+        return try {
+            block()
+        } finally {
+            singleItemFolderIds.set(previous)
+        }
+    }
+
+    internal fun keepsSingleFolder(folderId: String): Boolean =
+        folderId == AUTO_HOME_FOLDER_ID || folderId == singleItemFolderIds.get()
+
     data class Install(val app: LaunchableApp, val itemId: String, val known: Boolean = false)
 
     fun added(
