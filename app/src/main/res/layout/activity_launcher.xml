@@ -201,28 +201,72 @@
             </com.supernova.launcher.ui.DrawerSearchField>
         </LinearLayout>
 
-        <!-- No press ripple on a tab: the indicator (underline or bubble)
-             already marks the tab picked (#588). DrawerController gives each
-             tab a keyboard focus and hover highlight instead (tabFocus). -->
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/drawerTabs"
+        <!-- Tab bar row: scrollable tabs with optional trailing quick-action
+             icons (Search, App store, Menu) pinned to the end. -->
+        <LinearLayout
+            android:id="@+id/drawerTabRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@android:color/transparent"
-            android:visibility="gone"
-            app:tabGravity="start"
-            app:tabIndicator="@drawable/tab_indicator_drawer"
-            app:tabIndicatorColor="?attr/colorAccent"
-            app:tabIndicatorFullWidth="false"
-            app:tabIndicatorHeight="3dp"
-            app:tabMinWidth="48dp"
-            app:tabMode="scrollable"
-            app:tabPaddingEnd="12dp"
-            app:tabPaddingStart="12dp"
-            app:tabRippleColor="@android:color/transparent"
-            app:tabSelectedTextColor="@color/textPrimary"
-            app:tabTextAppearance="@style/TextAppearance.Supernova.DrawerTab"
-            app:tabTextColor="@color/textSecondary" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <!-- No press ripple on a tab: the indicator (underline or bubble)
+                 already marks the tab picked (#588). DrawerController gives each
+                 tab a keyboard focus and hover highlight instead (tabFocus). -->
+            <com.google.android.material.tabs.TabLayout
+                android:id="@+id/drawerTabs"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                app:tabGravity="start"
+                app:tabIndicator="@drawable/tab_indicator_drawer"
+                app:tabIndicatorColor="?attr/colorAccent"
+                app:tabIndicatorFullWidth="false"
+                app:tabIndicatorHeight="3dp"
+                app:tabMinWidth="48dp"
+                app:tabMode="scrollable"
+                app:tabPaddingEnd="12dp"
+                app:tabPaddingStart="12dp"
+                app:tabRippleColor="@android:color/transparent"
+                app:tabSelectedTextColor="@color/textPrimary"
+                app:tabTextAppearance="@style/TextAppearance.Supernova.DrawerTab"
+                app:tabTextColor="@color/textSecondary" />
+
+            <ImageButton
+                android:id="@+id/drawerTabSearch"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/ripple_icon"
+                android:contentDescription="@string/drawer_tab_action_search"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_search"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/drawerTabStore"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/ripple_icon"
+                android:contentDescription="@string/drawer_tab_action_store"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_play_store"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/drawerTabMenu"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/ripple_icon"
+                android:contentDescription="@string/drawer_tab_action_menu"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_more_vert"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!-- The private space tab's controls; DrawerController shows it
              while that tab is selected. -->

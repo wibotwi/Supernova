@@ -17,6 +17,7 @@ object DrawerStyleKey {
         prefs.drawerFastScroller, prefs.drawerBgColor,
         prefs.styleConfig, prefs.paletteSource, prefs.paletteSeed, prefs.themedIcons,
         prefs.searchBarConfig, prefs.drawerTabBar, prefs.drawerTabStyle, prefs.drawerTabAlign,
+        prefs.drawerTabActions,
         prefs.drawerScrubberColor,
         prefs.drawerActionButtons, prefs.drawerTransition,
         prefs.drawerInfiniteScroll, prefs.drawerPageEffect,
