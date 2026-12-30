@@ -30,6 +30,10 @@ class StoreSearchChipTest {
         assertEquals("com.sec.android.app.samsungapps", galaxy.targetPackage)
         assertEquals("samsungapps://SearchResult/file%20manager", galaxy.url("file manager"))
 
+        val fdroidWeb = StoreSearchChip("org.fdroid.fdroid", "F-Droid", "https://search.f-droid.org/?q=%s")
+        assertNull(fdroidWeb.targetPackage)
+        assertEquals("https://search.f-droid.org/?q=file%20manager", fdroidWeb.url("file manager"))
+
         assertEquals("com.android.vending", SearchChip.PLAY_STORE.targetPackage)
         assertNull(SearchChip.MAPS.targetPackage)
     }

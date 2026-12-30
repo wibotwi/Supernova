@@ -22,6 +22,11 @@ object AppStores {
     private const val SAMSUNG_SEARCH_PROBE = "samsungapps://SearchResult/a"
     private const val MARKET_SEARCH_TEMPLATE = "market://search?q=%s"
     private const val SAMSUNG_SEARCH_TEMPLATE = "samsungapps://SearchResult/%s"
+    private const val FDROID_WEB_SEARCH_TEMPLATE = "https://search.f-droid.org/?q=%s"
+    private val WEB_SEARCH_FALLBACKS = mapOf(
+        "org.fdroid.fdroid" to FDROID_WEB_SEARCH_TEMPLATE,
+        "org.fdroid.basic" to FDROID_WEB_SEARCH_TEMPLATE
+    )
 
     fun installed(context: Context): List<Store> {
         val pm = context.packageManager
@@ -41,6 +46,8 @@ object AppStores {
 
     // Installed stores that handle app search queries (Play Store, F-Droid,
     // Galaxy Store, Aurora, etc.), Play Store first then alphabetically.
+    // Stores that dropped in-app search intents (F-Droid 2.x) fall back to
+    // their web search page and switch back to market://search if supported.
     fun searchable(context: Context): List<SearchableStore> {
         val pm = context.packageManager
         val byPackage = LinkedHashMap<String, String>()
@@ -53,6 +60,10 @@ object AppStores {
                 .map { it.activityInfo.packageName }
                 .distinct()
                 .forEach { pkg -> byPackage.putIfAbsent(pkg, template) }
+        }
+        for (store in installed(context)) {
+            val fallback = WEB_SEARCH_FALLBACKS[store.packageName] ?: continue
+            byPackage.putIfAbsent(store.packageName, fallback)
         }
         return byPackage.entries.mapNotNull { (pkg, template) ->
             if (pm.getLaunchIntentForPackage(pkg) == null) return@mapNotNull null
