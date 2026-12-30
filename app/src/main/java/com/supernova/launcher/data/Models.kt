@@ -268,6 +268,8 @@ data class LauncherPrefs(
     // Isolate tabs: a sideways swipe on the list stays on the tab.
     val drawerTabsNoSwipe: Boolean = false,
     val drawerTabsLoop: Boolean = false,
+    // Action icons pinned to the trailing edge of the drawer tab bar (comma-separated DrawerTabAction names).
+    val drawerTabActions: String = "",
     // The top row over the drawer list: the recently opened apps.
     val drawerFrequentRow: Boolean = true,
     // Keep the scroll position across close/reopen instead of resetting to top.
