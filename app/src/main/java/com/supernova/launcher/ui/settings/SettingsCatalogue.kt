@@ -363,6 +363,7 @@ object SettingsCatalogue {
         val rows = Rows(context, viewModel, actions)
         val motionRows = MotionChoiceSheet.Rows(context, viewModel, actions.pickChoice)
         val glassRows = GlassRows(context, actions)
+        val newAppsFolderRows = NewAppsFolderRows(context, viewModel, actions)
         val backgrounds = BackgroundRows(actions)
         // The drawer field's Top/Bottom/None, on its own page and on the
         // App drawer page.
@@ -475,7 +476,8 @@ object SettingsCatalogue {
                     R.string.auto_add_apps,
                     get = { it.autoAddApps },
                     set = { viewModel.set(Pref.autoAddApps, it) }
-                ),
+                )
+            ) + newAppsFolderRows.homeRows() + listOf(
                 SettingItem.Header(R.string.group_animations),
                 // The switch first, with what it turns off right under it:
                 // none of the three does anything while animations are off.
@@ -1082,13 +1084,16 @@ object SettingsCatalogue {
                     get = { it.smartFolders },
                     set = { viewModel.setSmartFolders(it) },
                     subtitle = R.string.smart_folders_summary
-                ),
+                )
+            ) + newAppsFolderRows.drawerRows() + listOf(
                 SettingItem.Toggle(
                     R.string.drawer_folders_first,
                     get = { it.drawerFoldersFirst },
                     set = { viewModel.set(Pref.drawerFoldersFirst, it) }
                 ).hiddenWhen {
-                    needsOn(R.string.smart_folders, !it.smartFolders && viewModel.drawerFolderGroups().isEmpty())
+                    val noFolders = !it.smartFolders && !it.drawerNewAppsToFolder &&
+                        viewModel.drawerFolderGroups().isEmpty()
+                    needsOn(R.string.smart_folders, noFolders)
                 },
                 // Last, as on the other pages: an accordion's rows run to the
                 // next header, and in the middle it held only these two.

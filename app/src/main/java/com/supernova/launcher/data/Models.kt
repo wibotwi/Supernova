@@ -454,6 +454,12 @@ data class LauncherPrefs(
     val wallpaperZoom: Boolean = true,
     // New installs go on the home screen. On by default.
     val autoAddApps: Boolean = true,
+    // Place new installs into a Home/Dock folder (empty id = auto "New Apps" folder).
+    val newAppsToFolder: Boolean = false,
+    val newAppsFolder: String = "",
+    // Independent App drawer option: put new installs into a drawer folder (empty id = auto "New Apps").
+    val drawerNewAppsToFolder: Boolean = false,
+    val drawerNewAppsFolder: String = "",
     val labelFont: LabelFont = LabelFont.DEFAULT,
     // One line everywhere by default: a wrapped name reads as a
     // broken word ("OpenWeathe" over "r"). Per-surface overrides in
