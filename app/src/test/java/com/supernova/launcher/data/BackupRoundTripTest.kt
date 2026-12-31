@@ -68,6 +68,7 @@ class BackupRoundTripTest {
         drawerRows = 4,
         drawerAutoKeyboard = true,
         drawerTabBar = DrawerTabBar.BOTTOM,
+        drawerTabActions = "SEARCH,MENU",
         drawerFrequentRow = true,
         drawerSort = DrawerSort.RECENTLY_USED,
         drawerSortButtons = true,

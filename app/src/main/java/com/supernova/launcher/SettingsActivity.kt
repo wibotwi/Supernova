@@ -880,6 +880,7 @@ class SettingsActivity : AppCompatActivity() {
     private val subPageParents = mapOf(
         R.string.desktop_search_bar to R.string.settings_section_home,
         R.string.drawer_search_bar to R.string.settings_section_drawer,
+        R.string.drawer_tab_bar_page to R.string.settings_section_drawer,
         R.string.drawer_groups to R.string.settings_section_drawer
     )
 
@@ -908,7 +909,7 @@ class SettingsActivity : AppCompatActivity() {
                 }
             },
             // Up to the page above, on the row, flashed as a search landing is.
-            openTabBarSetting = { navigateTo(R.string.settings_section_drawer, R.string.drawer_tab_bar) }
+            openTabBarSetting = { navigateTo(R.string.drawer_tab_bar_page, R.string.drawer_tab_bar) }
         ).also {
             groupsPane = it
             it.cardColor = groupCards.cardColor
