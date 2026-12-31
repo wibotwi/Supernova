@@ -221,6 +221,7 @@ object Pref {
     val drawerTabAlign = choice("drawer_tab_align", DrawerTabAlign.entries)
     val drawerTabsNoSwipe = bool("drawer_tabs_no_swipe")
     val drawerTabsLoop = bool("drawer_tabs_loop")
+    val drawerTabActions = text("drawer_tab_actions")
     val drawerFrequentRow = bool("drawer_frequent_row")
     val drawerRememberPosition = bool("drawer_remember_position")
     val drawerAutoClose = bool("drawer_auto_close")
@@ -304,6 +305,10 @@ object Pref {
     val showScrims = bool("show_scrims")
     val wallpaperZoom = bool("wallpaper_zoom")
     val autoAddApps = bool("auto_add_apps")
+    val newAppsToFolder = bool("new_apps_to_folder")
+    val newAppsFolder = text("new_apps_folder")
+    val drawerNewAppsToFolder = bool("drawer_new_apps_to_folder")
+    val drawerNewAppsFolder = text("drawer_new_apps_folder")
     val labelFont = choice("label_font", LabelFont.entries)
     val labelSingleLine = bool("label_single_line")
     val labelEvenRows = bool("label_even_rows")
@@ -336,6 +341,7 @@ object Pref {
     val searchBarWidgetProvider = text("search_bar_widget_provider")
     val searchChips = text("search_chips")
     val customSearchChips = text("custom_search_chips")
+    val searchStoreChips = text("search_store_chips")
     val homeSearch = bool("home_search")
     val homeButtonAction = text("home_button_action")
     val homeButtonOnMainPage = bool("home_button_on_main_page")
@@ -391,8 +397,14 @@ object Pref {
 @OptIn(ExperimentalSerializationApi::class)
 object PrefStoreFormat {
 
-    fun read(values: Preferences): LauncherPrefs =
-        LauncherPrefs.serializer().deserialize(Reader(values))
+    fun read(values: Preferences): LauncherPrefs {
+        val prefs = LauncherPrefs.serializer().deserialize(Reader(values))
+        return if (values[Pref.newAppsToFolder.key] == null && prefs.newAppsFolder.isNotEmpty()) {
+            prefs.copy(newAppsToFolder = true)
+        } else {
+            prefs
+        }
+    }
 
     fun write(target: MutablePreferences, prefs: LauncherPrefs) {
         LauncherPrefs.serializer().serialize(Writer(target), prefs)

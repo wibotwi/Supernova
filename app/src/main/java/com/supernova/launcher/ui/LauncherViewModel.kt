@@ -26,6 +26,7 @@ import com.supernova.launcher.data.DrawerGroup
 import com.supernova.launcher.data.DrawerGroupEdit
 import com.supernova.launcher.data.DrawerGroupOrder
 import com.supernova.launcher.data.DrawerGroupType
+import com.supernova.launcher.data.DrawerNewApps
 import com.supernova.launcher.data.DrawerTarget
 import com.supernova.launcher.data.FolderCopy
 import com.supernova.launcher.data.FolderFromDrawer
@@ -41,6 +42,7 @@ import com.supernova.launcher.data.LauncherItem
 import com.supernova.launcher.data.LauncherPreferences
 import com.supernova.launcher.data.LauncherPrefs
 import com.supernova.launcher.data.LauncherRepository
+import com.supernova.launcher.data.NewInstalls
 import com.supernova.launcher.data.PausedApps
 import com.supernova.launcher.data.Pref
 import com.supernova.launcher.data.PrefWrite
@@ -99,6 +101,9 @@ class LauncherViewModel(
     private val privateSpaceFlow = MutableStateFlow<PrivateSpace?>(null)
     private val pausedAppsFlow = MutableStateFlow(PausedApps())
     private val currentPageFlow = MutableStateFlow(0)
+    // Apps of the own profile uninstalled in this run and not back yet: one
+    // of them installed again is new, though the last listing has it.
+    private val uninstalled: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     // Above init: the startup scan reads it from a background thread that can
     // get there before the constructor reaches a later line.
     private val appListCache by lazy { com.supernova.launcher.data.AppListCache(getApplication()) }
@@ -385,11 +390,17 @@ class LauncherViewModel(
             SearchMarks.forget()
             when (change) {
                 is AppChange.Removed -> {
+                    if (change.userSerial == catalog.ownSerial) uninstalled += change.packageName
                     viewModelScope.launch(Dispatchers.Default) { catalog.invalidatePackages(listOf(change.packageName)) }
-                    viewModelScope.launch { repository.removeItemsForPackage(change.packageName, change.userSerial) }
+                    viewModelScope.launch {
+                        repository.removeItemsForPackage(change.packageName, change.userSerial)
+                        preferences.updateDrawerGroups {
+                            DrawerNewApps.pruneRemoved(it, change.packageName, change.userSerial)
+                        }
+                    }
                 }
                 is AppChange.Added -> {
-                    maybeAutoAddToHome(change.packageName, change.userSerial)
+                    maybeAutoAdd(change.packageName, change.userSerial)
                     // New installs slot into their smart folder while enabled.
                     if (state.value.prefs.smartFolders) {
                         viewModelScope.launch { regenerateSmartFolders() }
@@ -505,6 +516,7 @@ class LauncherViewModel(
         // icon. The first-frame icons are cache hits here.
         val apps = catalog.listLaunchableApps()
         repository.followApps(appsFlow.value, apps, ::mainActivityOf)
+        addMissedInstalls(appsFlow.value, apps)
         privateSpaceFlow.value = catalog.privateSpace()
         pausedAppsFlow.value = catalog.pausedApps()
         appsFlow.value = apps
@@ -533,15 +545,53 @@ class LauncherViewModel(
     }
 
     // Auto-add: an app newly installed in the launcher's own profile lands
-    // on the first page with a free cell, or a new last page, when the pref
-    // is on.
-    private fun maybeAutoAddToHome(packageName: String, userSerial: Long) {
+    // in the Home/Dock folder (or loose on Home) and/or the App drawer folder
+    // independently, according to each setting.
+    private fun maybeAutoAdd(packageName: String, userSerial: Long) {
         if (userSerial != catalog.ownSerial) return
         viewModelScope.launch(Dispatchers.Default) {
             val prefs = preferences.flow.first()
-            if (!prefs.autoAddApps) return@launch
+            val forHome = prefs.autoAddApps || prefs.newAppsToFolder
+            val forDrawer = prefs.drawerNewAppsToFolder
+            if (!forHome && !forDrawer) return@launch
             val app = catalog.mainActivityFor(packageName, userSerial) ?: return@launch
-            repository.autoAddApp(app, prefs.gridCols, prefs.gridRows)
+            val listed = appsFlow.value.ifEmpty { appListCache.load() }
+            val known = NewInstalls.isKnown(listed, uninstalled, app)
+            val defaultName = getApplication<Application>().getString(R.string.new_apps_folder_default)
+            if (forHome) repository.autoAddApp(app, prefs, known, defaultName)
+            if (forDrawer && !known) {
+                val key = DrawerNewApps.memberKey(app)
+                preferences.updateDrawerGroups {
+                    DrawerNewApps.added(it, listOf(key), prefs.drawerNewAppsFolder, defaultName)
+                }
+            }
+            uninstalled -= packageName
+        }
+    }
+
+    // Catching up on installs the launcher missed while its process was gone,
+    // for configured Home/Dock and/or App drawer new-apps folders. Before the
+    // list is kept, so a run cut short here finds them again.
+    private suspend fun addMissedInstalls(before: List<LaunchableApp>, now: List<LaunchableApp>) {
+        val seen = preferences.newestInstallSeen()
+        val prefs = preferences.flow.first()
+        if (prefs.newAppsToFolder || prefs.drawerNewAppsToFolder) {
+            val defaultName = getApplication<Application>().getString(R.string.new_apps_folder_default)
+            val missedApps = NewInstalls.missed(before, now, uninstalled, catalog.ownSerial, seen)
+                .mapNotNull { catalog.mainActivityFor(it.packageName, it.userSerial) }
+            if (prefs.newAppsToFolder) {
+                missedApps.forEach { repository.addMissedInstall(it, prefs, defaultName) }
+            }
+            if (prefs.drawerNewAppsToFolder && missedApps.isNotEmpty()) {
+                val keys = missedApps.map(DrawerNewApps::memberKey)
+                preferences.updateDrawerGroups {
+                    DrawerNewApps.added(it, keys, prefs.drawerNewAppsFolder, defaultName)
+                }
+            }
+        }
+        val newest = NewInstalls.newest(now, catalog.ownSerial, seen, System.currentTimeMillis())
+        if (newest != seen) {
+            runLogged("save the newest install") { preferences.setNewestInstallSeen(newest) }
         }
     }
 
@@ -625,6 +675,7 @@ class LauncherViewModel(
         iconsStale = false
         val apps = catalog.listLaunchableApps()
         repository.followApps(appsFlow.value, apps, ::mainActivityOf)
+        addMissedInstalls(appsFlow.value, apps)
         privateSpaceFlow.value = catalog.privateSpace()
         pausedAppsFlow.value = catalog.pausedApps()
         appsFlow.value = apps
@@ -1492,6 +1543,12 @@ class LauncherViewModel(
 
     fun reorderDrawerFolder(id: String, keys: List<String>) {
         editGroup(id) { DrawerGroupOrder.reorderMembers(it, keys) }
+    }
+
+    fun moveToDrawerFolder(key: String, fromId: String, toId: String) {
+        viewModelScope.launch {
+            preferences.updateDrawerGroups { groups -> DrawerGroupOrder.moved(groups, key, fromId, toId) }
+        }
     }
 
     // Like any edit, it makes a smart folder the user's: regenerating the

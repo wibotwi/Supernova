@@ -286,7 +286,7 @@ class DrawerController(
     }
 
     private fun tabSwipeable(): Boolean {
-        if (binding.drawerTabs.visibility != View.VISIBLE || !tabPaging().linked) return false
+        if (binding.drawerTabRow.visibility != View.VISIBLE || !tabPaging().linked) return false
         return currentStyle != DrawerStyle.PAGED_GRID || binding.drawerSearch.text.isNullOrEmpty()
     }
 
@@ -871,13 +871,13 @@ class DrawerController(
         binding.drawerSearchResults.visibility = if (show) View.VISIBLE else View.GONE
         applyListVisibility()
         if (show) {
-            if (binding.drawerTabs.visibility == View.VISIBLE) {
+            if (binding.drawerTabRow.visibility == View.VISIBLE) {
                 tabsHiddenForSearch = true
-                binding.drawerTabs.visibility = View.GONE
+                binding.drawerTabRow.visibility = View.GONE
             }
         } else if (tabsHiddenForSearch) {
             tabsHiddenForSearch = false
-            binding.drawerTabs.visibility = View.VISIBLE
+            binding.drawerTabRow.visibility = View.VISIBLE
         }
         updatePrivateBar()
         updateWorkViews()
@@ -952,12 +952,15 @@ class DrawerController(
     private var appliedListOnTop = false
 
     private fun applyInsetPadding() {
+        val sheet = binding.drawerSheet
         val rowBelowList = searchAtBottom && !searchRowLifted
+        val workBarOnNavBar = binding.drawerWorkBar.visibility == View.VISIBLE &&
+            sheet.indexOfChild(binding.drawerWorkBar) == sheet.childCount - 1
         val keyboardInset = if (rowBelowList) keyboardHeight else 0
         // A row resting at the bottom takes the navigation bar's inset itself,
         // unless the keyboard, which covers that bar, is under it.
         val rowOnNavBar = rowBelowList && keyboardInset == 0
-        val listInset = if (rowBelowList) 0 else barInsets.bottom
+        val listInset = if (rowBelowList || workBarOnNavBar) 0 else barInsets.bottom
         val liftedRow = if (searchRowLifted) context.dp(SEARCH_ROW_HEIGHT_DP) else 0
         // The drawer's own padding settings: the sides pull the columns in,
         // top and bottom the rows (the share-out in refreshGridRows and the
@@ -965,7 +968,6 @@ class DrawerController(
         val prefs = viewModel.state.value.prefs
         val sidePad = context.dp(prefs.drawerPaddingH)
         val (topPad, bottomPad) = placeTabsInPadding(context.dp(prefs.drawerPaddingV))
-        val sheet = binding.drawerSheet
         // With nothing above it, the list runs up under the status bar and
         // comes to rest below it, as at the bottom (#513). Anything above the
         // list keeps the sheet's own room for the bar.
@@ -1018,8 +1020,20 @@ class DrawerController(
             context.dp(16),
             context.dp(12) + if (rowOnNavBar) barInsets.bottom else 0
         )
-        val tabsAtBottom = sheet.indexOfChild(binding.drawerTabs) == sheet.childCount - 1
-        binding.drawerTabs.setPadding(0, 0, 0, if (tabsAtBottom) barInsets.bottom else 0)
+        val tabsAtBottom = sheet.indexOfChild(binding.drawerTabRow) == sheet.childCount - 1
+        binding.drawerTabRow.setPaddingRelative(
+            0, 0, context.dp(FIELD_END_WITH_BUTTONS_DP), if (tabsAtBottom) barInsets.bottom else 0
+        )
+        applyWorkBarPadding(workBarOnNavBar)
+    }
+
+    private fun applyWorkBarPadding(onNavBar: Boolean) {
+        binding.drawerWorkBar.setPaddingRelative(
+            context.resources.getDimensionPixelSize(R.dimen.space_ml),
+            0,
+            context.resources.getDimensionPixelSize(R.dimen.space_sm),
+            if (onNavBar) barInsets.bottom else 0
+        )
     }
 
     // A tab bar at either end moves in with the apps (#353): the vertical
@@ -1027,7 +1041,7 @@ class DrawerController(
     // screen edge, and the list drops its own padding on that side. Returns
     // the list's top and bottom padding.
     private fun placeTabsInPadding(endPad: Int): Pair<Int, Int> {
-        val tabs = binding.drawerTabs
+        val tabs = binding.drawerTabRow
         val sheet = binding.drawerSheet
         val shown = tabs.visibility == View.VISIBLE
         val below = sheet.indexOfChild(tabs) > sheet.indexOfChild(binding.drawerListContainer)
@@ -1362,6 +1376,7 @@ class DrawerController(
                 false
             }
         }
+        DrawerTabActions.wire(binding, { viewModel.state.value.prefs }, onGlobalSearch)
         binding.drawerTabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 val direction = swipeDirection.takeIf { it != 0 }
@@ -2427,16 +2442,20 @@ class DrawerController(
         )
     }
 
-    // The Work tab's controls: a button that pauses work apps above them,
-    // or, while they are paused, the card that turns them back on in their
-    // place.
+    // The Work tab's controls: a button that pauses work apps below them so
+    // switching onto the Work tab doesn't shift the app list down, or, while
+    // they are paused, the card that turns them back on in their place.
     private fun updateWorkViews() {
         val shown = WorkTabView.of(
             onWorkTab = selectedTab === WorkTab,
             searching = searchingExternally,
             paused = viewModel.workPaused()
         )
-        binding.drawerWorkBar.visibility = if (shown == WorkTabView.PAUSE_BUTTON) View.VISIBLE else View.GONE
+        val bar = if (shown == WorkTabView.PAUSE_BUTTON) View.VISIBLE else View.GONE
+        if (binding.drawerWorkBar.visibility != bar) {
+            binding.drawerWorkBar.visibility = bar
+            applyInsetPadding()
+        }
         val card = if (shown == WorkTabView.PAUSED_CARD) View.VISIBLE else View.GONE
         if (binding.drawerWorkPaused.visibility != card) {
             binding.drawerWorkPaused.visibility = card
@@ -2841,9 +2860,11 @@ class DrawerController(
         // style, where their tab keeps the bar up with All beside it.
         val privateTab = privateTabActive() && !privateSectionActive(prefs)
         val tabsOff = tabBarMode == DrawerTabBar.NONE
+        val actions = DrawerTabAction.decode(prefs.drawerTabActions)
         val hideAll = prefs.drawerHideAllTab && groups.isNotEmpty() && !tabsOff
         val key = "${tabBarMode.name}|${groups.joinToString { "${it.id}:${it.name}:${it.order}:${iconKey(it)}" }}|" +
-            "$workTab|$privateTab|$hideAll|${prefs.drawerDefaultTab}|${prefs.drawerTabContent.name}"
+            "$workTab|$privateTab|$hideAll|${prefs.drawerDefaultTab}|${prefs.drawerTabContent.name}|" +
+            prefs.drawerTabActions
         if (key == renderedTabsKey) return
         renderedTabsKey = key
         // A dragged tab and the ones it moved stay offset until here, where
@@ -2861,9 +2882,9 @@ class DrawerController(
         tabs.removeAllTabs()
         // NONE hides the bar outright; with tabs unreachable the drawer must
         // show the All list, so the selection resets too.
-        val nothingToTab = tabsOff || (groups.isEmpty() && !workTab)
+        val nothingToTab = tabsOff || (groups.isEmpty() && !workTab && actions.isEmpty())
         if (nothingToTab && !privateTab) {
-            tabs.visibility = View.GONE
+            binding.drawerTabRow.visibility = View.GONE
             applyInsetPadding()
             shownTabIndex = -1
             if (selectedTab != null) {
@@ -2873,7 +2894,7 @@ class DrawerController(
             return
         }
 
-        tabs.visibility = View.VISIBLE
+        binding.drawerTabRow.visibility = View.VISIBLE
         applyInsetPadding()
         // Added unselected: the one-argument addTab selects the first tab
         // it adds, and the listener then overwrote selectedTab mid-rebuild,
@@ -2940,6 +2961,7 @@ class DrawerController(
 
         val sheet = binding.drawerSheet
         val tabs = binding.drawerTabs
+        val tabRow = binding.drawerTabRow
         val wantBottom = prefs.drawerTabBar == DrawerTabBar.BOTTOM
 
         val bars = SearchBarConfig.decode(prefs.searchBarConfig)
@@ -2969,7 +2991,7 @@ class DrawerController(
         // bottom row (or last). Placed by its neighbour, not by a fixed
         // index, which put the private space bar above the tabs on a second
         // pass. Visibility (incl. NONE) is rebuildTabs' job.
-        val tabsIndex = sheet.indexOfChild(tabs)
+        val tabsIndex = sheet.indexOfChild(tabRow)
         val rowAt = sheet.indexOfChild(searchRow)
         val placed = when {
             wantBottom && searchAtBottom -> tabsIndex == rowAt - 1
@@ -2978,14 +3000,14 @@ class DrawerController(
             else -> tabsIndex == rowAt + 1
         }
         if (!placed) {
-            sheet.removeView(tabs)
+            sheet.removeView(tabRow)
             val target = when {
                 wantBottom && searchAtBottom -> sheet.indexOfChild(searchRow)
                 wantBottom -> sheet.childCount
                 searchAtBottom -> 0
                 else -> sheet.indexOfChild(searchRow) + 1
             }
-            sheet.addView(tabs, target)
+            sheet.addView(tabRow, target)
         }
 
         // Field styling (C7): filled pill vs outline, radius, start icon.
@@ -3038,6 +3060,7 @@ class DrawerController(
             intArrayOf(resolvedForBar.text, withAlpha(resolvedForBar.text, TAB_TEXT_ALPHA))
         )
         tabs.isInlineLabel = true
+        DrawerTabActions.apply(binding, prefs, resolvedForBar.text)
         tabFocusColor = resolvedForBar.text
         for (i in 0 until tabs.tabCount) tabs.getTabAt(i)?.view?.foreground = tabFocus()
         tabs.tabGravity = when (prefs.drawerTabAlign) {
@@ -3584,14 +3607,28 @@ class DrawerController(
     // The height the rows share out. A keyboard pushing the list up (a
     // search field at the bottom, or the lifted row before API 30) shrank
     // every row while it showed, and they stayed shrunk once it went
-    // (#268): the rows take the height the list has without it.
+    // (#268): the rows take the height the list has without it. The bottom
+    // Work tab bar is added back too, so switching onto the Work tab keeps
+    // every row at the same height instead of jumping icons upward.
     private fun gridRowsHeight(): Int {
         val recycler = binding.drawerRecycler
-        val laidOut = recycler.height - recycler.paddingTop - recycler.paddingBottom
+        val laidOut = recycler.height - recycler.paddingTop - recycler.paddingBottom + workBarGridInsetPx()
         gridInnerHeightPx = laidOut
         val keyboardUp = imeVisible || keyboardHeight > 0 || searchRowLifted
         if (!keyboardUp && laidOut > 0) keyboardFreeHeightPx = laidOut
         return if (keyboardUp && keyboardFreeHeightPx > 0) keyboardFreeHeightPx else laidOut
+    }
+
+    // Net vertical height taken by the visible Work bar beyond the nav-bar
+    // inset it absorbed from the list; uses measuredHeight because recycler's
+    // layout listener runs before the sibling bar's first layout pass.
+    private fun workBarGridInsetPx(): Int {
+        val bar = binding.drawerWorkBar
+        return if (bar.visibility == View.VISIBLE && bar.measuredHeight > 0) {
+            (bar.measuredHeight - bar.paddingBottom).coerceAtLeast(0)
+        } else {
+            0
+        }
     }
 
     // The list's height inside its padding when refreshGridRows last ran,
@@ -3606,7 +3643,7 @@ class DrawerController(
     private fun watchGridHeight() {
         val recycler = binding.drawerRecycler
         recycler.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val inner = recycler.height - recycler.paddingTop - recycler.paddingBottom
+            val inner = recycler.height - recycler.paddingTop - recycler.paddingBottom + workBarGridInsetPx()
             if (inner > 0 && inner != gridInnerHeightPx && currentStyle == DrawerStyle.VERTICAL_GRID) {
                 gridInnerHeightPx = inner
                 recycler.post { refreshGridRows(viewModel.state.value.prefs) }

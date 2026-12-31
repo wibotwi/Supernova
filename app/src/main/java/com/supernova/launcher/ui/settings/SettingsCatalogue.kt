@@ -26,6 +26,7 @@ import com.supernova.launcher.gesture.GestureDefaults
 import com.supernova.launcher.gesture.HomeButtonAction
 import com.supernova.launcher.search.WebProvider
 import com.supernova.launcher.ui.DrawerSort
+import com.supernova.launcher.ui.DrawerTabAction
 import com.supernova.launcher.ui.DrawerTabAlign
 import com.supernova.launcher.ui.DrawerTabBar
 import com.supernova.launcher.ui.DrawerTabContent
@@ -363,6 +364,7 @@ object SettingsCatalogue {
         val rows = Rows(context, viewModel, actions)
         val motionRows = MotionChoiceSheet.Rows(context, viewModel, actions.pickChoice)
         val glassRows = GlassRows(context, actions)
+        val newAppsFolderRows = NewAppsFolderRows(context, viewModel, actions)
         val backgrounds = BackgroundRows(actions)
         // The drawer field's Top/Bottom/None, on its own page and on the
         // App drawer page.
@@ -475,7 +477,8 @@ object SettingsCatalogue {
                     R.string.auto_add_apps,
                     get = { it.autoAddApps },
                     set = { viewModel.set(Pref.autoAddApps, it) }
-                ),
+                )
+            ) + newAppsFolderRows.homeRows() + listOf(
                 SettingItem.Header(R.string.group_animations),
                 // The switch first, with what it turns off right under it:
                 // none of the three does anything while animations are off.
@@ -971,72 +974,22 @@ object SettingsCatalogue {
                     drawerBarLabel(DrawerBarPlacement.fromConfig(SearchBarPrefs.drawerBar(it)))
                 },
                 SettingItem.Header(R.string.group_tabs),
-                rows.choice(
-                    R.string.drawer_tab_bar, DrawerTabBar.entries,
-                    { it.drawerTabBar }, { EnumLabels.of(it) },
-                    // Always listed, as the bar's place can be set before any
-                    // tab exists; until one does, the row says where tabs
-                    // come from.
+                // The tab bar's own page, matching Drawer search bar above.
+                SettingItem.Row(
+                    R.string.drawer_tab_bar_page,
                     subtitle = { prefs ->
                         val bar = prefs.drawerTabBar
                         when {
-                            viewModel.drawerTabGroups().isEmpty() && !viewModel.hasWorkApps() -> context.getString(
+                            bar == DrawerTabBar.NONE -> context.getString(EnumLabels.of(bar))
+                            viewModel.drawerTabGroups().isEmpty() && !viewModel.hasWorkApps() &&
+                                DrawerTabAction.decode(prefs.drawerTabActions).isEmpty() -> context.getString(
                                 R.string.drawer_tab_bar_no_tabs, context.getString(EnumLabels.of(bar))
                             )
-                            bar == DrawerTabBar.NONE -> context.getString(R.string.drawer_tab_bar_hidden_note)
                             else -> context.getString(EnumLabels.of(bar))
                         }
-                    }
-                ) { viewModel.set(Pref.drawerTabBar, it) },
-                rows.choice(
-                    R.string.drawer_tab_style, DrawerTabStyle.entries,
-                    { it.drawerTabStyle }, { EnumLabels.of(it) },
-                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() }
-                ) { viewModel.set(Pref.drawerTabStyle, it) }.waitsOn(R.string.drawer_tab_bar, tabsOff),
-                rows.choice(
-                    R.string.drawer_tab_content, DrawerTabContent.entries,
-                    { it.drawerTabContent }, { EnumLabels.of(it) },
-                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() }
-                ) { viewModel.set(Pref.drawerTabContent, it) }.waitsOn(R.string.drawer_tab_bar, tabsOff),
-                rows.choice(
-                    R.string.drawer_tab_align, DrawerTabAlign.entries,
-                    { it.drawerTabAlign }, { EnumLabels.of(it) },
-                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() }
-                ) { viewModel.set(Pref.drawerTabAlign, it) }.waitsOn(R.string.drawer_tab_bar, tabsOff),
-                SettingItem.Toggle(
-                    R.string.drawer_work_tab,
-                    get = { it.drawerWorkTab },
-                    set = { viewModel.set(Pref.drawerWorkTab, it) },
-                    // Only the work profile decides: a pref clause here showed the switch
-                    // on phones without one, where turning it off hid it for good.
-                    visibleIf = { viewModel.hasWorkApps() }
+                    },
+                    onClick = { actions.openSection(R.string.drawer_tab_bar_page) }
                 ),
-                SettingItem.Row(
-                    R.string.drawer_default_tab,
-                    // Stored by the tab's group id; shown by its name.
-                    subtitle = { prefs ->
-                        viewModel.drawerTabGroups().firstOrNull { it.id == prefs.drawerDefaultTab }?.name
-                            ?: context.getString(R.string.drawer_all)
-                    },
-                    onClick = {
-                        // FOLDER-type groups have no tab to default to.
-                        val tabs = viewModel.drawerTabGroups()
-                        val ids = listOf("") + tabs.map { it.id }
-                        val names = tabs.associate { it.id to it.name }
-                        rows.pick(
-                            R.string.drawer_default_tab, ids,
-                            ids.indexOf(viewModel.state.value.prefs.drawerDefaultTab).coerceAtLeast(0),
-                            { names[it] ?: context.getString(R.string.drawer_all) }
-                        ) { viewModel.set(Pref.drawerDefaultTab, it) }
-                    },
-                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() }
-                ).waitsOn(R.string.drawer_tab_bar, tabsOff),
-                SettingItem.Toggle(
-                    R.string.drawer_hide_all_tab,
-                    get = { it.drawerHideAllTab },
-                    set = { viewModel.set(Pref.drawerHideAllTab, it) },
-                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() }
-                ).waitsOn(R.string.drawer_tab_bar, tabsOff),
                 SettingItem.Row(
                     R.string.hidden_apps,
                     subtitle = { _ ->
@@ -1056,39 +1009,21 @@ object SettingsCatalogue {
                     subtitle = { GroupListBuilder(context, viewModel).summary() },
                     onClick = { actions.openSection(R.string.drawer_groups) }
                 ),
-                // Isolate tabs. Whether a group's apps also stay in
-                // All is the group's own choice now (Keep apps in main app
-                // tab); the old switch of that name only still decides it
-                // for tabs made before, which never chose.
-                SettingItem.Toggle(
-                    R.string.drawer_isolate_tabs,
-                    get = { it.drawerTabsNoSwipe },
-                    set = { viewModel.set(Pref.drawerTabsNoSwipe, it) },
-                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() },
-                    subtitle = R.string.drawer_isolate_tabs_summary
-                ).waitsOn(R.string.drawer_tab_bar, tabsOff),
-                // Swiping past the last tab lands on the first (#234).
-                SettingItem.Toggle(
-                    R.string.drawer_tabs_loop,
-                    get = { it.drawerTabsLoop },
-                    set = { viewModel.set(Pref.drawerTabsLoop, it) },
-                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() },
-                    subtitle = R.string.drawer_tabs_loop_summary
-                ).hiddenWhen {
-                    needsOff(R.string.drawer_isolate_tabs, it.drawerTabsNoSwipe)
-                }.waitsOn(R.string.drawer_tab_bar, tabsOff),
                 SettingItem.Toggle(
                     R.string.smart_folders,
                     get = { it.smartFolders },
                     set = { viewModel.setSmartFolders(it) },
                     subtitle = R.string.smart_folders_summary
-                ),
+                )
+            ) + newAppsFolderRows.drawerRows() + listOf(
                 SettingItem.Toggle(
                     R.string.drawer_folders_first,
                     get = { it.drawerFoldersFirst },
                     set = { viewModel.set(Pref.drawerFoldersFirst, it) }
                 ).hiddenWhen {
-                    needsOn(R.string.smart_folders, !it.smartFolders && viewModel.drawerFolderGroups().isEmpty())
+                    val noFolders = !it.smartFolders && !it.drawerNewAppsToFolder &&
+                        viewModel.drawerFolderGroups().isEmpty()
+                    needsOn(R.string.smart_folders, noFolders)
                 },
                 // Last, as on the other pages: an accordion's rows run to the
                 // next header, and in the middle it held only these two.
@@ -1166,7 +1101,10 @@ object SettingsCatalogue {
                 SettingItem.Row(
                     R.string.search_chips,
                     subtitle = {
-                        val chips = com.supernova.launcher.search.SearchTarget.configured(it)
+                        val chips = com.supernova.launcher.search.SearchTarget.configured(
+                            it,
+                            com.supernova.launcher.ui.SearchMarks.storesFor(context, it)
+                        )
                         if (chips.isEmpty()) {
                             context.getString(R.string.option_none)
                         } else {
@@ -1329,6 +1267,128 @@ object SettingsCatalogue {
                 // The buttons inside the field, at its right end; gone with it.
                 SettingItem.Header(R.string.search_bar_chips),
             ) + SearchBarButtons.ROWS.map { drawerButton(viewModel, it) }
+        ),
+        // The drawer tab bar's own page, opened from App drawer.
+        SettingsSection(
+            R.string.drawer_tab_bar_page,
+            listOf(
+                SettingItem.Preview(PreviewKind.DRAWER),
+                rows.choice(
+                    R.string.drawer_tab_bar, DrawerTabBar.entries,
+                    { it.drawerTabBar }, { EnumLabels.of(it) },
+                    // Always listed, as the bar's place can be set before any
+                    // tab exists; until one does, the row says where tabs
+                    // come from.
+                    subtitle = { prefs ->
+                        val bar = prefs.drawerTabBar
+                        when {
+                            bar == DrawerTabBar.NONE -> context.getString(R.string.drawer_tab_bar_hidden_note)
+                            viewModel.drawerTabGroups().isEmpty() && !viewModel.hasWorkApps() &&
+                                DrawerTabAction.decode(prefs.drawerTabActions).isEmpty() -> context.getString(
+                                R.string.drawer_tab_bar_no_tabs, context.getString(EnumLabels.of(bar))
+                            )
+                            else -> context.getString(EnumLabels.of(bar))
+                        }
+                    }
+                ) { viewModel.set(Pref.drawerTabBar, it) },
+                rows.choice(
+                    R.string.drawer_tab_style, DrawerTabStyle.entries,
+                    { it.drawerTabStyle }, { EnumLabels.of(it) },
+                    visibleIf = {
+                        viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() ||
+                            DrawerTabAction.decode(it.drawerTabActions).isNotEmpty()
+                    }
+                ) { viewModel.set(Pref.drawerTabStyle, it) }.waitsOn(R.string.drawer_tab_bar, tabsOff),
+                rows.choice(
+                    R.string.drawer_tab_content, DrawerTabContent.entries,
+                    { it.drawerTabContent }, { EnumLabels.of(it) },
+                    visibleIf = {
+                        viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() ||
+                            DrawerTabAction.decode(it.drawerTabActions).isNotEmpty()
+                    }
+                ) { viewModel.set(Pref.drawerTabContent, it) }.waitsOn(R.string.drawer_tab_bar, tabsOff),
+                rows.choice(
+                    R.string.drawer_tab_align, DrawerTabAlign.entries,
+                    { it.drawerTabAlign }, { EnumLabels.of(it) },
+                    visibleIf = {
+                        viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() ||
+                            DrawerTabAction.decode(it.drawerTabActions).isNotEmpty()
+                    }
+                ) { viewModel.set(Pref.drawerTabAlign, it) }.waitsOn(R.string.drawer_tab_bar, tabsOff),
+                SettingItem.Header(R.string.drawer_tab_actions_header),
+            ) + listOf(
+                Triple(DrawerTabAction.SEARCH, R.string.drawer_tab_action_search, 0),
+                Triple(DrawerTabAction.STORE, R.string.drawer_tab_action_store, 0),
+                Triple(DrawerTabAction.MENU, R.string.drawer_tab_action_menu, R.string.drawer_tab_action_menu_summary)
+            ).map { (action, title, subtitle) ->
+                val item = SettingItem.Toggle(
+                    title,
+                    get = { action in DrawerTabAction.decode(it.drawerTabActions) },
+                    set = { on ->
+                        val current = viewModel.state.value.prefs.drawerTabActions
+                        viewModel.set(Pref.drawerTabActions, DrawerTabAction.toggled(current, action, on))
+                    },
+                    subtitle = subtitle
+                ).waitsOn(R.string.drawer_tab_bar, tabsOff)
+                if (action == DrawerTabAction.STORE) item.searchableBy(R.string.chip_play_store) else item
+            } + listOf(
+                SettingItem.Header(R.string.group_tabs_header),
+                SettingItem.Toggle(
+                    R.string.drawer_work_tab,
+                    get = { it.drawerWorkTab },
+                    set = { viewModel.set(Pref.drawerWorkTab, it) },
+                    // Only the work profile decides: a pref clause here showed the switch
+                    // on phones without one, where turning it off hid it for good.
+                    visibleIf = { viewModel.hasWorkApps() }
+                ),
+                SettingItem.Row(
+                    R.string.drawer_default_tab,
+                    // Stored by the tab's group id; shown by its name.
+                    subtitle = { prefs ->
+                        viewModel.drawerTabGroups().firstOrNull { it.id == prefs.drawerDefaultTab }?.name
+                            ?: context.getString(R.string.drawer_all)
+                    },
+                    onClick = {
+                        // FOLDER-type groups have no tab to default to.
+                        val tabs = viewModel.drawerTabGroups()
+                        val ids = listOf("") + tabs.map { it.id }
+                        val names = tabs.associate { it.id to it.name }
+                        rows.pick(
+                            R.string.drawer_default_tab, ids,
+                            ids.indexOf(viewModel.state.value.prefs.drawerDefaultTab).coerceAtLeast(0),
+                            { names[it] ?: context.getString(R.string.drawer_all) }
+                        ) { viewModel.set(Pref.drawerDefaultTab, it) }
+                    },
+                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() }
+                ).waitsOn(R.string.drawer_tab_bar, tabsOff),
+                SettingItem.Toggle(
+                    R.string.drawer_hide_all_tab,
+                    get = { it.drawerHideAllTab },
+                    set = { viewModel.set(Pref.drawerHideAllTab, it) },
+                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() }
+                ).waitsOn(R.string.drawer_tab_bar, tabsOff),
+                // Isolate tabs. Whether a group's apps also stay in
+                // All is the group's own choice now (Keep apps in main app
+                // tab); the old switch of that name only still decides it
+                // for tabs made before, which never chose.
+                SettingItem.Toggle(
+                    R.string.drawer_isolate_tabs,
+                    get = { it.drawerTabsNoSwipe },
+                    set = { viewModel.set(Pref.drawerTabsNoSwipe, it) },
+                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() },
+                    subtitle = R.string.drawer_isolate_tabs_summary
+                ).waitsOn(R.string.drawer_tab_bar, tabsOff),
+                // Swiping past the last tab lands on the first (#234).
+                SettingItem.Toggle(
+                    R.string.drawer_tabs_loop,
+                    get = { it.drawerTabsLoop },
+                    set = { viewModel.set(Pref.drawerTabsLoop, it) },
+                    visibleIf = { viewModel.drawerTabGroups().isNotEmpty() || viewModel.hasWorkApps() },
+                    subtitle = R.string.drawer_tabs_loop_summary
+                ).hiddenWhen {
+                    needsOff(R.string.drawer_isolate_tabs, it.drawerTabsNoSwipe)
+                }.waitsOn(R.string.drawer_tab_bar, tabsOff)
+            )
         ),
         // Feed: the page and how it opens, the search bar, then every card
         // (the user's and the ready-made ones) with a switch each; a tap on

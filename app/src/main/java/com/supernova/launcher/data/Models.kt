@@ -268,6 +268,8 @@ data class LauncherPrefs(
     // Isolate tabs: a sideways swipe on the list stays on the tab.
     val drawerTabsNoSwipe: Boolean = false,
     val drawerTabsLoop: Boolean = false,
+    // Action icons pinned to the trailing edge of the drawer tab bar (comma-separated DrawerTabAction names).
+    val drawerTabActions: String = "",
     // The top row over the drawer list: the recently opened apps.
     val drawerFrequentRow: Boolean = true,
     // Keep the scroll position across close/reopen instead of resetting to top.
@@ -454,6 +456,12 @@ data class LauncherPrefs(
     val wallpaperZoom: Boolean = true,
     // New installs go on the home screen. On by default.
     val autoAddApps: Boolean = true,
+    // Place new installs into a Home/Dock folder (empty id = auto "New Apps" folder).
+    val newAppsToFolder: Boolean = false,
+    val newAppsFolder: String = "",
+    // Independent App drawer option: put new installs into a drawer folder (empty id = auto "New Apps").
+    val drawerNewAppsToFolder: Boolean = false,
+    val drawerNewAppsFolder: String = "",
     val labelFont: LabelFont = LabelFont.DEFAULT,
     // One line everywhere by default: a wrapped name reads as a
     // broken word ("OpenWeathe" over "r"). Per-surface overrides in
@@ -524,6 +532,8 @@ data class LauncherPrefs(
     val searchChips: String = "",
     // User-defined targets, including unchecked ones, as a JSON list.
     val customSearchChips: String = "",
+    // Enabled installed app-store search targets (package names, comma-separated).
+    val searchStoreChips: String = "",
     // Pressing home while already on the default page opens search. Kept for
     // compat: homeButtonAction supersedes it ("" derives from this flag).
     val homeSearch: Boolean = false,

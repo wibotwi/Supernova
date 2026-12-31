@@ -553,6 +553,12 @@
     <string name="tab_content_icon">Icon</string>
     <string name="tab_content_both">Label and icon</string>
     <string name="drawer_tab_align">Tab alignment</string>
+    <string name="drawer_tab_bar_page">Tab bar</string>
+    <string name="drawer_tab_actions_header">Action icons</string>
+    <string name="drawer_tab_action_search">Search</string>
+    <string name="drawer_tab_action_store">App store</string>
+    <string name="drawer_tab_action_menu">Menu</string>
+    <string name="drawer_tab_action_menu_summary">Search, app store and settings</string>
     <string name="tab_align_start">Left</string>
     <string name="tab_align_center">Center</string>
     <string name="group_keep_in_main">Keep apps in main app tab</string>
@@ -806,6 +812,11 @@
     <string name="show_scrims_summary">A soft shade behind the status bar and the dock</string>
     <string name="wallpaper_zoom">Wallpaper zoom effect</string>
     <string name="auto_add_apps">Add new apps to Home screen</string>
+    <string name="new_apps_to_folder">Put new apps in a folder</string>
+    <string name="new_apps_folder">New apps folder</string>
+    <string name="new_apps_folder_default">New Apps</string>
+    <string name="drawer_new_apps_to_folder">Put new apps in a folder</string>
+    <string name="drawer_new_apps_folder">New apps folder</string>
     <string name="label_font">Label font</string>
     <string name="label_single_line">Single-line labels</string>
     <string name="label_even_rows">Even row spacing</string>
