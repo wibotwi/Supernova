@@ -8,15 +8,58 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import java.net.URI
 
 sealed interface SearchTarget {
+    val targetPackage: String? get() = null
     fun url(query: String): String
     fun fallbackUrl(query: String): String? = null
 
     companion object {
-        fun configured(prefs: LauncherPrefs?): List<SearchTarget> {
+        fun configured(
+            prefs: LauncherPrefs?,
+            stores: List<StoreSearchChip> = emptyList()
+        ): List<SearchTarget> {
             val presets = SearchChip.decode(prefs?.searchChips.orEmpty())
             val custom = CustomSearchChip.decode(prefs?.customSearchChips.orEmpty())
-            return presets + custom.filter { it.enabled }
+            val merged = if (stores.isEmpty()) {
+                presets
+            } else {
+                val playIndex = presets.indexOf(SearchChip.PLAY_STORE)
+                if (playIndex >= 0) {
+                    presets.take(playIndex + 1) + stores + presets.drop(playIndex + 1)
+                } else {
+                    stores + presets
+                }
+            }
+            return merged + custom.filter { it.enabled }
         }
+    }
+}
+
+// An installed app store (F-Droid, Galaxy Store, Aurora, etc.) enabled as a
+// "Search with" provider, targeting its own package directly.
+data class StoreSearchChip(
+    val packageName: String,
+    val label: String,
+    val template: String = MARKET_SEARCH_TEMPLATE
+) : SearchTarget {
+    override val targetPackage: String?
+        get() = packageName.takeUnless { template.startsWith(HTTPS_SCHEME) }
+
+    override fun url(query: String): String {
+        val encoded = encodeQuery(query)
+        val value = if (template.startsWith(MARKET_SCHEME)) encoded else encoded.replace("+", "%20")
+        return template.replace(WebEngine.QUERY_MARK, value)
+    }
+
+    companion object {
+        private const val HTTPS_SCHEME = "https://"
+        private const val MARKET_SCHEME = "market:"
+        const val MARKET_SEARCH_TEMPLATE = "market://search?q=%s"
+
+        fun decode(raw: String): List<String> =
+            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+        fun encode(packages: List<String>): String =
+            packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
     }
 }
 
