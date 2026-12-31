@@ -33,12 +33,18 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           UPSTREAM_CODE=$(grep -E '^\s*versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+')
+          DIST=$(echo "$TAG" | sed -nE 's/.*\+([0-9]+)\.custom\.[0-9]+$/\1/p')
+          DIST="${DIST:-0}"
           BUILD_NUM=$(echo "$TAG" | sed -nE 's/.*\.custom\.([0-9]+)$/\1/p')
           if [[ -z "$UPSTREAM_CODE" || -z "$BUILD_NUM" ]]; then
             echo "Could not parse UPSTREAM_CODE='$UPSTREAM_CODE' or BUILD_NUM='$BUILD_NUM' from tag '$TAG'"
             exit 1
           fi
-          FORK_CODE=$(( UPSTREAM_CODE * 1000 + BUILD_NUM ))
+          if (( DIST > 999 || BUILD_NUM > 99 )); then
+            echo "DIST=$DIST or BUILD_NUM=$BUILD_NUM exceeds versionCode slot limits"
+            exit 1
+          fi
+          FORK_CODE=$(( UPSTREAM_CODE * 100000 + DIST * 100 + BUILD_NUM ))
           if [[ "$TAG" == *"+"* ]]; then
             IS_PRERELEASE="true"
           else
@@ -48,7 +54,7 @@ jobs:
           echo "upstream_code=$UPSTREAM_CODE" >> "$GITHUB_OUTPUT"
           echo "fork_code=$FORK_CODE" >> "$GITHUB_OUTPUT"
           echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
-          echo "Tag: $TAG | versionCode: $FORK_CODE (upstream $UPSTREAM_CODE) | prerelease: $IS_PRERELEASE"
+          echo "Tag: $TAG | versionCode: $FORK_CODE (upstream $UPSTREAM_CODE, dist $DIST, build $BUILD_NUM) | prerelease: $IS_PRERELEASE"
 
       - name: Decode signing keystore
         env:
@@ -116,7 +122,7 @@ jobs:
           if [[ "${{ steps.meta.outputs.is_prerelease }}" == "true" ]]; then
             PRERELEASE_FLAG="--prerelease"
           fi
-          FEATURES=$(git log --merges -n 20 --pretty='- %s' | grep -E 'Merge pr/' | sed -E 's/ into (local\/)?combined//' | awk '!seen[$0]++' || true)
+          FEATURES=$(git log --merges -n 20 --pretty='- %s' | grep -E "Merge (branch ')?pr/" | sed -E "s/ into (local\/)?combined//; s/Merge branch '([^']+)'/Merge \1/" | awk '!seen[$0]++' || true)
           NOTES_FILE="release-notes.md"
           cat > "$NOTES_FILE" <<EOF
           Unofficial community fork build of [tanujnotes/Supernova](https://github.com/tanujnotes/Supernova) (installed side-by-side as **Super Launcher Custom**, \`com.supernova.launcher.custom\`).
